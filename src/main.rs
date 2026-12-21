@@ -145,8 +145,8 @@ async fn main() -> Result<()> {
                 engine::import::execute_import(opts, &config)?;
             }
 
-            Commands::InboxServer { port } => {
-                server::run_inbox_server(port, &config).await?;
+            Commands::InboxServer { port, token } => {
+                server::run_inbox_server(port, token, &config).await?;
             }
 
             Commands::PreviewInbox { file } => {

@@ -34,12 +34,18 @@ pub enum Commands {
 
     #[command(
         name = "inbox-server",
-        aliases = ["server", "srv"],
-        about = "Start local mobile upload web server with QR code"
+        aliases = ["server", "srv", "serve"],
+        about = "Start local mobile upload & companion API server with QR code"
     )]
     InboxServer {
         #[arg(help = "Port to listen on (default from config or 8080)")]
         port: Option<u16>,
+
+        #[arg(
+            long,
+            help = "Optional bearer token protecting /api/* endpoints (or set VJ_API_TOKEN)"
+        )]
+        token: Option<String>,
     },
 
     #[command(
