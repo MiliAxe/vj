@@ -85,8 +85,6 @@ pub fn execute_record(opts: RecordOptions, config: &Config) -> Result<()> {
     }
 
     ffmpeg_cmd
-        .arg("-thread_queue_size")
-        .arg("1024")
         .arg("-f")
         .arg("v4l2")
         .arg("-timestamps")
@@ -97,8 +95,6 @@ pub fn execute_record(opts: RecordOptions, config: &Config) -> Result<()> {
         .arg(&profile_spec.resolution)
         .arg("-i")
         .arg(&camera_dev)
-        .arg("-thread_queue_size")
-        .arg("1024")
         .arg("-f")
         .arg("pulse")
         .arg("-i")
