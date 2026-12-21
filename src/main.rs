@@ -28,7 +28,11 @@ async fn main() -> Result<()> {
     let config = match Config::load() {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("Error in configuration file {:?}:\n  {}", get_config_file(), e);
+            eprintln!(
+                "Error in configuration file {:?}:\n  {}",
+                get_config_file(),
+                e
+            );
             std::process::exit(1);
         }
     };
