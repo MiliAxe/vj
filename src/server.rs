@@ -1,7 +1,9 @@
 use crate::calendar;
 use crate::config::Config;
 use crate::crypto::{self, GpgAuth};
+use crate::engine::{encode, import};
 use crate::entry::{self, Entry, Meta};
+use crate::overlay::{OverlayConfig, OverlayStyle};
 use crate::profile;
 use anyhow::{Context, Result};
 use axum::{
@@ -982,18 +984,131 @@ async fn api_inbox_upload_handler(
         }
     }
 
-    if !sidecar.is_empty() {
-        for fname in &uploaded {
-            let meta_path = state.inbox_dir.join(format!("{}.vj.json", fname));
-            if let Ok(s) = serde_json::to_string_pretty(&sidecar) {
-                let _ = fs::write(meta_path, s);
+    let requested_profile = sidecar
+        .get("profile")
+        .and_then(|v| v.as_str())
+        .unwrap_or(&state.config.default_profile);
+    let (resolved_name, profile_spec) =
+        profile::resolve_profile(requested_profile, &state.config.profiles)
+            .or_else(|_| {
+                profile::resolve_profile(&state.config.default_profile, &state.config.profiles)
+            })
+            .or_else(|_| profile::resolve_profile("terry", &state.config.profiles))
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let req_title = sidecar
+        .get("title")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let req_tags: Vec<String> = sidecar
+        .get("tags")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    let req_note = sidecar
+        .get("note")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string())
+        .filter(|s| !s.trim().is_empty());
+
+    let cal_sys = state.config.calendar_system();
+    let overlay_style: OverlayStyle = state.config.overlay_style.parse().unwrap_or_default();
+    let overlay_cfg = OverlayConfig {
+        enabled: state.config.retro_overlay,
+        style: overlay_style,
+        font: state.config.overlay_font.clone(),
+        font_size: state.config.overlay_font_size,
+        show_title: state.config.overlay_show_title,
+    };
+
+    let mut imported_entries: Vec<serde_json::Value> = Vec::new();
+    let _ = fs::create_dir_all(state.config.temp_path());
+
+    for fname in &uploaded {
+        let src_path = state.inbox_dir.join(fname);
+        let base_ts = import::get_video_creation_timestamp(&src_path, cal_sys);
+        let mut entry_id = base_ts.clone();
+        let mut suffix = 1u32;
+        while state.config.entries_path().join(&entry_id).exists() {
+            entry_id = format!("{}_{}", base_ts, suffix);
+            suffix += 1;
+        }
+
+        let entry_dir = state.config.entries_path().join(&entry_id);
+        let temp_raw = state
+            .config
+            .temp_path()
+            .join(format!("raw_{}.mkv", entry_id));
+        if fs::create_dir_all(&entry_dir).is_err() {
+            continue;
+        }
+
+        // Move uploaded clip to temp_raw (fallback to copy+remove across filesystems)
+        if fs::rename(&src_path, &temp_raw).is_err() {
+            if fs::copy(&src_path, &temp_raw).is_err() {
+                continue;
+            }
+            let _ = fs::remove_file(&src_path);
+        }
+
+        let final_title = req_title
+            .clone()
+            .unwrap_or_else(|| format!("Entry {}", entry_id));
+
+        if let Some(ref note_body) = req_note {
+            let _ = fs::write(entry_dir.join("note.md"), note_body);
+        }
+
+        let meta = Meta {
+            timestamp: entry_id.clone(),
+            calendar: Some(cal_sys.to_string()),
+            title: final_title.clone(),
+            original_filename: Some(fname.clone()),
+            imported: Some(true),
+            profile: resolved_name.clone(),
+            resolution: Some(profile_spec.resolution.clone()),
+            fps: Some(profile_spec.fps),
+            tags: req_tags.clone(),
+            encrypted: state.config.auto_encrypt,
+        };
+        if let Ok(json) = serde_json::to_string_pretty(&meta) {
+            let _ = fs::write(entry_dir.join("meta.json"), json);
+        }
+
+        match encode::spawn_detached_encoder(
+            &temp_raw,
+            &entry_dir,
+            &resolved_name,
+            state.config.auto_encrypt,
+            state.config.denoise,
+            &overlay_cfg,
+        ) {
+            Ok(pid) => {
+                println!(
+                    "  [⚙ AUTO-ENCODE] {} -> entries/{} [{}] (PID: {})",
+                    fname, entry_id, resolved_name, pid
+                );
+                imported_entries.push(serde_json::json!({
+                    "id": entry_id,
+                    "title": final_title,
+                    "profile": resolved_name,
+                    "pid": pid
+                }));
+            }
+            Err(e) => {
+                println!("  [✗ AUTO-ENCODE FAILED] {}: {}", fname, e);
             }
         }
     }
 
     Ok(Json(serde_json::json!({
         "status": "ok",
-        "files": uploaded
+        "files": uploaded,
+        "imported": imported_entries
     })))
 }
 
