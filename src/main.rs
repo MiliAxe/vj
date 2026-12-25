@@ -11,10 +11,11 @@ mod hooks;
 mod overlay;
 mod profile;
 mod server;
+mod service;
 
 use anyhow::{Context, Result};
 use clap::{CommandFactory, Parser};
-use cli::{Cli, Commands, CompletionTarget};
+use cli::{Cli, Commands, CompletionTarget, ServiceAction};
 use config::{get_config_file, Config};
 use crypto::GpgAuth;
 use entry::{find_entry, load_entries};
@@ -384,6 +385,21 @@ async fn main() -> Result<()> {
                 ed.arg(&config_file);
                 let _ = ed.status();
             }
+
+            Commands::Service { action } => match action {
+                ServiceAction::Install {
+                    port,
+                    token,
+                    no_enable,
+                } => service::install_service(port, token, no_enable, &config)?,
+                ServiceAction::Uninstall => service::uninstall_service()?,
+                ServiceAction::Start => service::start_service()?,
+                ServiceAction::Stop => service::stop_service()?,
+                ServiceAction::Restart => service::restart_service()?,
+                ServiceAction::Status => service::status_service()?,
+                ServiceAction::Logs { follow, lines } => service::logs_service(follow, lines)?,
+                ServiceAction::Print { port } => service::print_unit(port, &config),
+            },
 
             Commands::Completions { target } => {
                 let mut cmd = Cli::command();

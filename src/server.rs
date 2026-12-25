@@ -1310,12 +1310,33 @@ pub async fn run_inbox_server(
         .with_context(|| format!("Failed to bind server on 0.0.0.0:{}", port))?;
 
     axum::serve(listener, app)
-        .with_graceful_shutdown(async {
-            tokio::signal::ctrl_c().await.ok();
-            println!("\nStopping inbox server.");
-        })
+        .with_graceful_shutdown(shutdown_signal())
         .await
         .context("Server error occurred")?;
 
     Ok(())
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        tokio::signal::ctrl_c().await.ok();
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        if let Ok(mut sig) =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
+            sig.recv().await;
+        }
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = terminate => {},
+    }
+    println!("\nStopping inbox server.");
 }

@@ -28,7 +28,7 @@ impl Write for SafeStdout {
 pub fn get_fish_completion() -> &'static str {
     r#"# Fish completion for vj
 
-set -l commands record import inbox-server preview-inbox play preview list random encrypt decrypt delete stats profiles fonts hooks config completions help
+set -l commands record import inbox-server preview-inbox play preview list random encrypt decrypt delete stats profiles fonts hooks service config completions help
 
 complete -c vj -f
 complete -c vj -n "not __fish_seen_subcommand_from $commands" -a record -d "Record a new video entry"
@@ -50,6 +50,8 @@ complete -c vj -n "not __fish_seen_subcommand_from $commands" -a hooks -d "List 
 # Hook events
 set -l hook_events pre_record post_record post_encode post_import pre_play post_play pre_delete post_delete
 complete -c vj -n "__fish_seen_subcommand_from hooks" -l test -x -a "$hook_events" -d "Fire a test payload for an event"
+complete -c vj -n "not __fish_seen_subcommand_from $commands" -a service -d "Manage systemd user service for vj serve"
+complete -c vj -n "__fish_seen_subcommand_from service" -a "install uninstall start stop restart status logs print" -d "Service action"
 complete -c vj -n "not __fish_seen_subcommand_from $commands" -a config -d "Edit configuration file"
 complete -c vj -n "not __fish_seen_subcommand_from $commands" -a completions -d "Output or install shell completions"
 

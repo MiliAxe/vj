@@ -178,6 +178,16 @@ pub enum Commands {
     },
 
     #[command(
+        name = "service",
+        aliases = ["svc", "systemd"],
+        about = "Manage systemd user service for running vj serve in the background"
+    )]
+    Service {
+        #[command(subcommand)]
+        action: ServiceAction,
+    },
+
+    #[command(
         name = "completions",
         aliases = ["completion"],
         about = "Generate or install shell completion scripts"
@@ -371,6 +381,58 @@ pub struct ImportArgs {
 
     #[arg(long, help = "Do not include entry title in retro OSD overlay")]
     pub no_overlay_title: bool,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum ServiceAction {
+    #[command(about = "Install (and enable/start) the vj-serve.service systemd user unit")]
+    Install {
+        #[arg(short, long, help = "Port to listen on (default from config or 8080)")]
+        port: Option<u16>,
+
+        #[arg(
+            short,
+            long,
+            help = "Optional bearer token saved to ~/.config/vj/service.env (0600)"
+        )]
+        token: Option<String>,
+
+        #[arg(
+            long,
+            help = "Only write the unit file without enabling or starting it"
+        )]
+        no_enable: bool,
+    },
+
+    #[command(about = "Disable, stop, and remove the vj-serve.service systemd user unit")]
+    Uninstall,
+
+    #[command(about = "Start vj-serve.service")]
+    Start,
+
+    #[command(about = "Stop vj-serve.service")]
+    Stop,
+
+    #[command(about = "Restart vj-serve.service")]
+    Restart,
+
+    #[command(about = "Show systemctl status for vj-serve.service")]
+    Status,
+
+    #[command(about = "Show journalctl logs for vj-serve.service")]
+    Logs {
+        #[arg(short, long, help = "Follow log output")]
+        follow: bool,
+
+        #[arg(short = 'n', long, default_value_t = 50, help = "Number of log lines")]
+        lines: u32,
+    },
+
+    #[command(about = "Print the generated systemd unit file to stdout")]
+    Print {
+        #[arg(short, long, help = "Port to listen on (default from config or 8080)")]
+        port: Option<u16>,
+    },
 }
 
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
